@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Fixed
+
+- Fixed macOS 14 crashing in `SLPSPostEventRecordTo` when computer control made a background app's window key; the make-key event records are no longer posted on macOS before 15.
+
 ## [19.1.1] - 2026-11-23
 
 ### Fixed

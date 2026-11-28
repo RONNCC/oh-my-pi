@@ -18,6 +18,7 @@ use objc2_core_foundation::{
 use objc2_core_graphics::{
 	CGEvent, CGEventField, CGEventSource, CGEventSourceStateID, CGEventType,
 };
+use objc2_foundation::NSProcessInfo;
 use parking_lot::Mutex;
 
 use super::{
@@ -407,6 +408,21 @@ fn post_record(
 	// synchronous SPI call.
 	unsafe { post(&psn, record.as_ptr()) == 0 }
 }
+
+// SLPSPostEventRecordTo segfaults in SkyLight's encoder on macOS 14
+// (paneru#123/#124, oh-my-pi#20951); crashes are confirmed on 14 only, so <15
+// is a conservative, unvalidated cutoff (15 is untested).
+const fn records_postable(major: isize) -> bool {
+	major >= 15
+}
+
+static RECORDS_POSTABLE: LazyLock<bool> = LazyLock::new(|| {
+	records_postable(
+		NSProcessInfo::processInfo()
+			.operatingSystemVersion()
+			.majorVersion,
+	)
+});
 
 fn front_process(get_front: SLPSGetFrontProcessFn) -> Option<FrontProcess> {
 	let mut psn = ProcessSerialNumber::default();
@@ -3027,6 +3043,12 @@ fn post_make_key_records(
 	target: ProcessSerialNumber,
 	wid: u32,
 ) -> CoreResult<()> {
+	// Gated: the front request already went out; report success with no key
+	// window set.
+	if !*RECORDS_POSTABLE {
+		log::debug!("skipping make-key records for window {wid}: unsafe on this macOS version");
+		return Ok(());
+	}
 	for kind in [0x01, 0x02] {
 		if !post_record(spi.post_record, target, &make_key_record(wid, kind)) {
 			return Err(DesktopError::input_failed(format!(
@@ -3199,6 +3221,13 @@ mod tests {
 	/// Signals with no clicks or modifiers while `process` has the keyboard.
 	fn keyboard_in(process: ProcessSerialNumber) -> SwitchSignals {
 		SwitchSignals::new([0; 6], None, NO_MODIFIERS, Some(process))
+	}
+
+	#[test]
+	fn event_records_are_posted_only_from_macos_15() {
+		assert!(!records_postable(14));
+		assert!(records_postable(15));
+		assert!(records_postable(26));
 	}
 
 	fn ms(millis: u64) -> Duration {
