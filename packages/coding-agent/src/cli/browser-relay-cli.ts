@@ -4,6 +4,8 @@
  * user-facing output.
  */
 
+import { Settings } from "../config/settings";
+import { cfgBrowserRelayPort } from "../tools/browser/settings";
 import { installRelayInChrome, resolveChromeInstallTarget } from "../tools/browser/relay/chrome";
 import { findUnpackedInstalls, readUnpackedInstall } from "../tools/browser/relay/chromium-profiles";
 import { defaultRelayExtensionDir, extensionIdForPath } from "../tools/browser/relay/extension-files";
@@ -36,7 +38,19 @@ export async function runBrowserRelayCommand(args: BrowserRelayCommandArgs): Pro
 		case "sync":
 			return runSync();
 		case "native-host":
-			return runNativeHost();
+			return runNativeHost(await configuredRelayPort());
+	}
+}
+
+/** `browser.relayPort` from the user's config; Chrome starts the host, so a broken config falls back to 0 (OS-assigned). */
+async function configuredRelayPort(): Promise<number> {
+	try {
+		return cfgBrowserRelayPort.get(await Settings.loadReadOnly());
+	} catch (error) {
+		console.error(
+			`browser relay: ignoring browser.relayPort: ${error instanceof Error ? error.message : String(error)}`,
+		);
+		return 0;
 	}
 }
 

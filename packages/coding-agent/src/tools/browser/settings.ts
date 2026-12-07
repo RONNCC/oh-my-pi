@@ -55,6 +55,34 @@ export const cfgBrowserRelayUrl = register({
 	},
 });
 
+function isPort(value: unknown): boolean {
+	return typeof value === "number" && Number.isInteger(value) && value >= 0 && value <= 65535;
+}
+
+export const cfgBrowserRelayPort = register({
+	id: "browser.relayPort",
+	type: "number",
+	default: 0,
+	env: {
+		name: "PI_BROWSER_RELAY_PORT",
+		parse: raw => {
+			const port = Number(raw.trim());
+			return raw.trim() !== "" && isPort(port) ? port : undefined;
+		},
+	},
+	validate: raw => {
+		if (raw === undefined || raw === null || isPort(raw)) return;
+		throw new Error(`Invalid browser.relayPort: expected an integer from 0 to 65535, got ${Bun.inspect(raw)}.`);
+	},
+	ui: {
+		tab: "tools",
+		group: "Grep & Browser",
+		label: "Browser Relay Port",
+		description:
+			"Loopback port the extension's native host serves the browser relay on, for clients that need a stable CDP URL (0 = OS-assigned, discovered by omp). Read when Chrome starts the native host; PI_BROWSER_RELAY_PORT overrides it.",
+	},
+});
+
 export const cfgBrowserHeadless = register({
 	id: "browser.headless",
 	type: "boolean",

@@ -2,7 +2,7 @@
 
 The **omp** extension puts omp in the Chrome side panel. It also lets omp's Eval `browser` API drive **your existing Chrome tabs** — logged-in sessions included — without relaunching Chrome with `--remote-debugging-port`.
 
-The extension's native host binds an OS-assigned loopback port and publishes it for local terminal clients to discover. The relay translates CDP to `chrome.debugger`.
+The extension's native host binds an OS-assigned loopback port and publishes it for local terminal clients to discover. Clients that need a stable CDP URL (for example `chrome-devtools-mcp --browserUrl=http://127.0.0.1:9224`) can pin the port with `omp config set browser.relayPort 9224` (or `PI_BROWSER_RELAY_PORT`); Chrome reads it when it starts the native host, so restart Chrome or the host after changing it. The relay translates CDP to `chrome.debugger`.
 
 Sidebar-owned chats carry browser commands on the same native messaging port as chat. Their native host gives omp a per-chat loopback CDP endpoint on an OS-assigned port. Existing terminal sessions joined through collab keep their own browser configuration.
 

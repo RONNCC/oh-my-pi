@@ -14,6 +14,8 @@ import { type RelayServer, startRelayServer } from "./server";
 const RELINK_MIN_MS = 250;
 /** Longest pause between elections while something that is not a relay holds the port. */
 const RELINK_MAX_MS = 5_000;
+/** Pause after which a fixed port that neither leads nor follows gives up and the relay serves on an OS-assigned one. */
+const FIXED_PORT_FALLBACK_MS = 1_000;
 /** Time the 202 of an accepted restart gets to reach the asking omp before the server stops. */
 const RESTART_GRACE_MS = 100;
 
@@ -46,6 +48,8 @@ export async function serveRelayLink(port: RelayLinkPort): Promise<void> {
 	let upstream: Upstream | undefined;
 	let gone = false;
 	let restarting = false;
+	// A fixed port held by something that is not a relay would keep the relay down; then this host serves on port 0.
+	let listenPort = port.port;
 
 	/** A newer omp asks this leader to make way; it stops shortly after accepting, and the loop ends. */
 	const restart = (request: { version: string; idleOnly: boolean }): boolean => {
@@ -61,7 +65,7 @@ export async function serveRelayLink(port: RelayLinkPort): Promise<void> {
 	const lead = (): Upstream | null => {
 		try {
 			server ??= startRelayServer({
-				port: port.port,
+				port: listenPort,
 				log: (message, data) => logger.debug(`browser relay: ${message}`, data),
 				onRestart: restart,
 			});
@@ -94,7 +98,7 @@ export async function serveRelayLink(port: RelayLinkPort): Promise<void> {
 
 	/** Forward to the leader's `/ext`; null when nothing accepts the connection. */
 	const follow = async (): Promise<Upstream | null> => {
-		const ws = new WebSocket(`ws://127.0.0.1:${port.port}/ext`, {
+		const ws = new WebSocket(`ws://127.0.0.1:${listenPort}/ext`, {
 			headers: { Origin: `chrome-extension://${port.extensionId}` },
 		});
 		const opened = Promise.withResolvers<boolean>();
@@ -125,8 +129,12 @@ export async function serveRelayLink(port: RelayLinkPort): Promise<void> {
 
 	let pause = RELINK_MIN_MS;
 	while (!gone && !restarting) {
-		const link = lead() ?? (port.port === 0 ? null : await follow());
+		const link = lead() ?? (listenPort === 0 ? null : await follow());
 		if (link === null) {
+			if (listenPort !== 0 && pause >= FIXED_PORT_FALLBACK_MS) {
+				port.log(`port ${listenPort} is held by something else; serving the relay on an OS-assigned port`);
+				listenPort = 0;
+			}
 			await Promise.race([Bun.sleep(pause), left.promise]);
 			pause = Math.min(pause * 2, RELINK_MAX_MS);
 			continue;
@@ -138,13 +146,13 @@ export async function serveRelayLink(port: RelayLinkPort): Promise<void> {
 		}
 		pause = RELINK_MIN_MS;
 		upstream = link;
-		const unpublish =
-			port.port === 0 && server
-				? await publishRelayEndpoint(server.port).catch(error => {
-						port.log(`cannot publish relay endpoint: ${String(error)}`);
-						return undefined;
-					})
-				: undefined;
+		// Only a leader publishes: followers share the leader's endpoint, which clients find whatever its port.
+		const unpublish = server
+			? await publishRelayEndpoint(server.port).catch(error => {
+					port.log(`cannot publish relay endpoint: ${String(error)}`);
+					return undefined;
+				})
+			: undefined;
 		port.send({ t: "linked" });
 		const reason = await link.ended;
 		await unpublish?.();

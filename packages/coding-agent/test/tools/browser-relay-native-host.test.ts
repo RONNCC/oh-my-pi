@@ -384,6 +384,51 @@ describe("native host relay link", () => {
 		expect(await waitForRelayExtension(cdpUrl)).toBe("unreachable");
 	}, 20_000);
 
+	it("publishes the endpoint of whichever host leads a fixed port, and no follower publishes one", async () => {
+		const record = await discoveryFixture();
+		const published = async () => (await fs.readdir(path.dirname(record("x"))).catch(() => [])).sort();
+		const port = await findFreeCdpPort();
+		const first = await linkedHost(port, "first");
+		expect(await published()).toEqual([`${process.pid}-${port}`]);
+		expect(await discoverRelayEndpoints()).toEqual([relayURL(port)]);
+
+		const second = await linkedHost(port, "second", "b".repeat(32));
+		expect(await published()).toEqual([`${process.pid}-${port}`]);
+
+		const mark = second.received.length;
+		first.disconnect();
+		await first.done;
+		await link(second, "second", mark);
+		expect(await published()).toEqual([`${process.pid}-${port}`]);
+		second.disconnect();
+		await second.done;
+		expect(await published()).toEqual([]);
+	}, 20_000);
+
+	it("serves on an OS-assigned port when a fixed one is held by something that is not a relay", async () => {
+		const record = await discoveryFixture();
+		const holder = Bun.listen({
+			hostname: "127.0.0.1",
+			port: 0,
+			socket: {
+				open: socket => {
+					socket.end();
+				},
+				data() {},
+			},
+		});
+		cleanups.push(async () => {
+			holder.stop(true);
+		});
+		const host = await linkedHost(holder.port, "fallback");
+		const [endpoint] = await discoverRelayEndpoints();
+		expect(new URL(endpoint).port).not.toBe(String(holder.port));
+		expect(await waitForRelayExtension(endpoint)).toBe("ready");
+		host.disconnect();
+		await host.done;
+		expect(await fs.readdir(path.dirname(record("x")))).toEqual([]);
+	}, 20_000);
+
 	it("gives way only to a newer omp's restart, and then exits so Chrome starts the next host", async () => {
 		const port = await findFreeCdpPort();
 		const cdpUrl = relayURL(port);

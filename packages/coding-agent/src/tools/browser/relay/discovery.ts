@@ -8,7 +8,7 @@ function discoveryDir(): string {
 	return path.join(path.dirname(getBrowserRelayInstallRegistryFile()), "endpoints");
 }
 
-/** Publish an OS-assigned port for this host's lifetime. */
+/** Publish the port this host leads on, for its lifetime. */
 export async function publishRelayEndpoint(port: number): Promise<() => Promise<void>> {
 	const file = path.join(discoveryDir(), `${process.pid}-${port}`);
 	await Bun.write(file, "", { mode: 0o600 });

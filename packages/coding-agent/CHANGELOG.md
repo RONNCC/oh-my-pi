@@ -2,8 +2,13 @@
 
 ## [Unreleased]
 
+### Added
+
+- Added the `browser.relayPort` setting (and `PI_BROWSER_RELAY_PORT`) to serve the browser relay on a fixed loopback port, so other CDP clients can use a stable URL such as `http://127.0.0.1:9224`; the default 0 keeps the OS-assigned port. If something else holds the port, the relay falls back to an OS-assigned one
+
 ### Fixed
 
+- Fixed the relay's endpoint record not being published when it serves on a fixed port, which hid it from local discovery
 - Fixed a background job or subagent's status chip appearing inside longer words in replies (a job named `run` chipped "running"), and inside code, paths and links
 - Fixed macOS background drags reporting success when their slider or scroll bar did not move; a web slider finished by a press at the release has its value named in the drag's output ([#19195](https://github.com/can1357/oh-my-pi/pull/19195) by [@will-bogusz](https://github.com/will-bogusz))
 
