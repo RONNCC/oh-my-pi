@@ -542,11 +542,11 @@ describe("AgentSession retry delay cap", () => {
 			error: () => "429 Rate limit exceeded, too many requests",
 			settings: {
 				"retry.baseDelayMs": 5,
-				"retry.maxDelayMs": 60_000,
+				"retry.maxDelayMs": 300_000,
 				"retry.maxRetries": 1,
 				"retry.modelFallback": false,
 			},
-			delay: 30_000,
+			delay: 240_000,
 		},
 		{
 			name: "the 45-75s backoff for a hintless Google MODEL_CAPACITY_EXHAUSTED 429",
@@ -833,8 +833,8 @@ describe("AgentSession retry delay cap", () => {
 		await turn(session, "Transient failure, then account A hits its usage limit");
 		expect(requested).toEqual([GO_FLASH, GO_FLASH, SONNET]);
 		expect(primaryKeys[1]).toBe(primaryKeys[0]);
-		// Past the 30-minute heuristic, still inside A's two-day window.
-		now = startMs + 31 * 60_000;
+		// Past the 8-hour tier, still inside A's two-day window.
+		now = startMs + 8 * 60 * 60_000 + 60_000;
 		await turn(session, "Account B can serve the primary");
 		expect(requested).toEqual([GO_FLASH, GO_FLASH, SONNET, GO_FLASH]);
 		expect(primaryKeys.at(-1)).not.toBe(primaryKeys[0]);

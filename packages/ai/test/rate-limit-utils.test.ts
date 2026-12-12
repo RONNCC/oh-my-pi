@@ -506,7 +506,7 @@ describe("isUsageLimitOutcome", () => {
 			false,
 		);
 		expect(matchesUsageLimitText("500 Failed to fetch usage credits from billing service")).toBe(false);
-		expect(calculateRateLimitBackoffMs(parseRateLimitReason(TPM_EXHAUSTED))).toBeLessThanOrEqual(60_000);
+		expect(calculateRateLimitBackoffMs(parseRateLimitReason(TPM_EXHAUSTED))).toBe(240_000);
 	});
 
 	it("model-scopes only Devin's per-model rate limit, not its free-model limit of unstated breadth", () => {
@@ -604,5 +604,7 @@ describe("calculateRateLimitBackoffMs", () => {
 			expect(ms).toBeLessThanOrEqual(75_000);
 		}
 		expect(calculateRateLimitBackoffMs("CONCURRENT_LIMIT")).toBe(5_000);
+		expect(calculateRateLimitBackoffMs("QUOTA_EXHAUSTED")).toBe(8 * 60 * 60 * 1000);
+		expect(calculateRateLimitBackoffMs("RATE_LIMIT_EXCEEDED")).toBe(4 * 60 * 1000);
 	});
 });

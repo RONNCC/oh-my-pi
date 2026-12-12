@@ -992,7 +992,7 @@ export class TurnRecovery {
 						{
 							retryAfterMs,
 							// Provider-stated timing only when the error text parsed;
-							// the 30-minute fallback is a guess.
+							// the tier fallback is a guess.
 							providerTimed: parsedRetryAfterMs !== undefined,
 							modelScoped: AIError.isModelScopedLimit(message),
 							baseUrl: activeModel.baseUrl,
@@ -2127,11 +2127,12 @@ export class TurnRecovery {
 
 	/** Records the cooldown that should suppress a failing selector. */
 	noteRetryFallbackCooldown(currentSelector: string, retryAfterMs: number | undefined, errorMessage: string): void {
-		let cooldownMs = retryAfterMs;
-		if (!cooldownMs || cooldownMs <= 0) {
-			const reason = parseRateLimitReason(errorMessage);
-			cooldownMs = reason === "UNKNOWN" ? 5 * 60 * 1000 : calculateRateLimitBackoffMs(reason);
-		}
+		// Fork: provider-stated timing (retry-after / reported reset) always
+		// wins; the reason tier is the silent-provider default — QUOTA_EXHAUSTED
+		// 8h, RATE_LIMIT_EXCEEDED/UNKNOWN 4min.
+		const reason = parseRateLimitReason(errorMessage);
+		const tierMs = reason === "UNKNOWN" ? 4 * 60 * 1000 : calculateRateLimitBackoffMs(reason);
+		const cooldownMs = retryAfterMs && retryAfterMs > 0 ? retryAfterMs : tierMs;
 		this.#host.modelRegistry.suppressSelector(currentSelector, Date.now() + cooldownMs);
 	}
 
@@ -3121,7 +3122,7 @@ export class TurnRecovery {
 				usageLimitWaitMs = recordedUsageLimitOutcome.retryAfterMs;
 				if (recordedUsageLimitOutcome.reportResetAtMs !== undefined && parsedRetryAfterMs === undefined) {
 					// A hintless error can still carry an authoritative
-					// usage-report window: it replaces THIS call's 30-minute
+					// usage-report window: it replaces THIS call's tier
 					// heuristic guess in both directions — sleeping the guess
 					// past a shorter reported reset overshoots, and vice
 					// versa.
@@ -3267,14 +3268,14 @@ export class TurnRecovery {
 		// provider timing: either a parsed reset hint from the error text, or
 		// a complete usage-report window (every exhausted limit carries a
 		// future reset). Usage-limit errors with neither fall back to the
-		// 30-minute QUOTA_EXHAUSTED heuristic, and sleeping on that for a
+		// 8-hour QUOTA_EXHAUSTED heuristic, and sleeping on that for a
 		// permanent error (402 balance, dead spend cap) would hold the session
 		// through repeated heuristic sleeps instead of surfacing it. Bounded
 		// by the stated wait so an unrelated large backoff cannot sneak
 		// through.
 		const maxDelayMs = retrySettings.maxDelayMs;
 		// An out-of-credit account has no reset to wait for. Even when the
-		// 30-minute quota heuristic fits the cap, only a fallback can recover it.
+		// quota heuristic exceeds the cap, only a fallback can recover it.
 		const billingCap = !staleUsageLimit && isBillingCapUsageLimit(message.errorStatus, errorMessage);
 		const exceedsDelayCap = (waitMs: number): boolean => {
 			const waitForUsageReset =

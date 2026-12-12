@@ -14,8 +14,8 @@ export type RateLimitReason =
 	| "SERVER_ERROR"
 	| "UNKNOWN";
 
-const QUOTA_EXHAUSTED_BACKOFF_MS = 30 * 60 * 1000; // 30 min
-const RATE_LIMIT_EXCEEDED_BACKOFF_MS = 30 * 1000; // 30s
+const QUOTA_EXHAUSTED_BACKOFF_MS = 8 * 60 * 60 * 1000; // 8h (fork: free-tier quota windows reset slowly; provider-stated retry-after wins when longer — see noteRetryFallbackCooldown)
+const RATE_LIMIT_EXCEEDED_BACKOFF_MS = 4 * 60 * 1000; // 4 min
 const CONCURRENT_LIMIT_BACKOFF_MS = 5 * 1000; // 5s
 const MODEL_CAPACITY_BASE_MS = 45 * 1000; // 45s base
 const MODEL_CAPACITY_JITTER_MS = 30 * 1000; // ±15s
@@ -132,7 +132,7 @@ export function isDashScopeTokenLimitText(errorMessage: string): boolean {
 // with quota wording — "tpm exhausted (type=quota_exceeded_error)",
 // "inference exceeds tpm/rpm limit", "RateLimitExceeded.EndpointTPMExceeded" —
 // but the window self-heals within the minute, so they belong in the transient
-// backoff lane, not the 30-minute credential-blocking quota lane (#13253).
+// backoff lane, not the 8-hour credential-blocking quota lane (#13253).
 // Deliberately subordinate to the account-scoped arms of
 // {@link parseRateLimitReason}: a message that also carries a plan/spend/
 // account-quota signal classifies there first and keeps its quota verdict.
@@ -417,7 +417,7 @@ export function calculateRateLimitBackoffMs(reason: RateLimitReason): number {
  * refusal included. Devin's weekly form names no reset time ("Your weekly usage quota has been
  * exhausted. Visit … to purchase on-demand usage"), so this phrase is all that marks it; the window
  * word keeps a per-minute throttle phrased the same way out. With no usage report, the session
- * retry path blocks a spent weekly login only for the default `QUOTA_EXHAUSTED` backoff (30 min),
+ * retry path blocks a spent weekly login only for the default `QUOTA_EXHAUSTED` backoff (8h),
  * so it costs one refused request per backoff window until the weekly reset.
  */
 const USAGE_LIMIT_PATTERN =
